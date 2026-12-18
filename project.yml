@@ -1,0 +1,25 @@
+name: Razgovory
+options:
+  bundleIdPrefix: local.personal
+  deploymentTarget:
+    iOS: "26.0"
+targets:
+  Razgovory:
+    type: application
+    platform: iOS
+    sources:
+      - path: RazgovoryApp.swift
+      - path: OfflineRussianSpeech.swift
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Личный диктофон
+        NSMicrophoneUsageDescription: Микрофон включается только после запуска записи.
+        UIBackgroundModes:
+          - audio
+        UILaunchScreen: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: local.personal.razgovory
+        SWIFT_VERSION: "5.0"
+        CODE_SIGN_STYLE: Automatic
