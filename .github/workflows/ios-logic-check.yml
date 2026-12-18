@@ -1,0 +1,52 @@
+name: iPhone archive and summary logic
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/ios-logic-check.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run actual archive and summary rules on synthetic cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          recorder = Path('RazgovoryApp.swift').read_text(encoding='utf-8')
+          speech = Path('OfflineRussianSpeech.swift').read_text(encoding='utf-8')
+          archive = recorder[recorder.index('struct ArchiveEntry:'):recorder.index('struct LocalArchive')]
+          review = speech[speech.index('struct SpeechPart:'):speech.index('enum OfflineRussianSpeech')]
+          Path('/tmp/RazgovoryLogicCheck.swift').write_text('import Foundation\n' + archive + review, encoding='utf-8')
+          PY
+          cat >> /tmp/RazgovoryLogicCheck.swift <<'SWIFT'
+          let uuid = UUID()
+          let created = Date(timeIntervalSince1970: 1797566400)
+          let calendar = Calendar(identifier: .gregorian)
+          let expires = calendar.date(byAdding: .year, value: 1, to: created)!
+          var entry = ArchiveEntry(id: uuid, created: created)
+          precondition(!ArchivePolicy.expired(entry, now: expires.addingTimeInterval(-1), enabled: true, active: nil))
+          precondition(ArchivePolicy.expired(entry, now: expires, enabled: true, active: nil))
+          precondition(!ArchivePolicy.expired(entry, now: expires, enabled: false, active: nil))
+          precondition(!ArchivePolicy.expired(entry, now: expires, enabled: true, active: uuid))
+          entry.keep = true
+          precondition(!ArchivePolicy.expired(entry, now: expires, enabled: true, active: nil))
+          let request = SpeechPart(timestamp: 12, text: "Запросил цену с НДС к пятнице, поставщик ещё не ответил.")
+          let possible = SpeechPart(timestamp: 24, text: "Поставщик обещал цену к пятнице.")
+          let denied = SpeechPart(timestamp: 36, text: "Поставщик не обещал цену к пятнице.")
+          let cues = ConversationReview.cues(from: [request, possible, denied])
+          precondition(cues.count == 3)
+          precondition(cues[0].part.timestamp == 12 && cues[0].part.text == request.text)
+          precondition(cues[0].labels.contains("Запрос или уточнение"))
+          precondition(cues[0].labels.contains("Есть оговорка или нет подтверждения"))
+          precondition(!cues[0].labels.contains("Проверить возможную договорённость"))
+          precondition(cues[1].labels.contains("Проверить возможную договорённость"))
+          precondition(!cues[2].labels.contains("Проверить возможную договорённость"))
+          print("PASS: annual retention, pinned and active protections, request versus promise and source timestamps")
+          SWIFT
+          swift /tmp/RazgovoryLogicCheck.swift
