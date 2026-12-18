@@ -1,0 +1,24 @@
+name: iPhone device compile check
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/ios-device-check.yml'
+permissions:
+  contents: read
+jobs:
+  compile-device:
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: xcodebuild -version
+      - run: brew list --versions xcodegen || brew install xcodegen
+      - run: xcodegen generate --spec project.yml
+      - name: Compile device variant without signing or publishing
+        run: |
+          set -o pipefail
+          xcodebuild -project Razgovory.xcodeproj -scheme Razgovory -configuration Debug -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/razgovory-device" CODE_SIGNING_ALLOWED=NO build
+          app="$RUNNER_TEMP/razgovory-device/Build/Products/Debug-iphoneos/Razgovory.app"
+          file "$app/Razgovory" | grep arm64
+          /usr/libexec/PlistBuddy -c 'Print :UIBackgroundModes:0' "$app/Info.plist" | grep -Fx audio
